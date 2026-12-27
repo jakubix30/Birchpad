@@ -1354,6 +1354,7 @@ impl SearchResults {
                 let heading = base
                     .pl_1()
                     .flex_row()
+                    .items_center()
                     .bg(if selected {
                         birchpad_widgets::theme::paint(birchpad_widgets::theme::ui().selected)
                     } else {

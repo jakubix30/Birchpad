@@ -6,42 +6,57 @@ version's release notes from its section here.
 
 ## [Unreleased]
 
-## [0.9.5-kalstein.4] - 2026-12-26
-
-### Fixed
-
-- Protect open logs from overwrites through saves, backups, Replace in Files and HTML
-  export, including hard links and files that were rotated and refreshed.
-- Open Find in Files results in the matching log tab. Reject stale results after a refresh.
-  Find All in All Opened Documents now reports how many read-only logs it skipped.
-- Honor command-line positions and move to the end of the file with Ctrl+End.
-- Keep selection printing available and explain when whole-file output is unavailable.
-
-## [0.9.5-kalstein.3] - 2026-12-25
+## [0.9.6] - 2026-12-26
 
 ### Added
 
-- Open oversized text files in read-only tabs. Browse the first page while the line index
-  builds, jump to distant lines, and refresh when the source changes.
-- Search in both directions and navigate Find All results while the scan runs. Log tabs
-  support case-sensitive exact text and line-local regular expressions up to 128 KiB per line.
+- Find All in the current document streams matches as it scans. Stop retains partial results;
+  draggable scrollbars include horizontal scrolling with Wrap Long Lines off. Remove a single
+  search with ×, or hide the results with Escape and restore the history with F7.
+  Thanks to @kalstein00 ([#114](https://github.com/SecurityTrip/Birchpad/pull/114),
+  [#116](https://github.com/SecurityTrip/Birchpad/pull/116)).
+- Browse oversized logs in read-only workspace tabs with on-demand reads instead of temporary
+  file copies, background line indexing, source-aware navigation, literal and supported
+  line-local regex search, and protection against saving or exporting over the source or an
+  alias. Thanks to @kalstein00 ([#121](https://github.com/SecurityTrip/Birchpad/pull/121)).
 
-## [0.9.5-kalstein.2] - 2026-12-23
+- Preferences > Terminal provides an independent font family and size (4–72 pixels).
+  Empty family and zero size retain the editor's font and zoom; explicit size overrides
+  editor zoom. Changes resize the live terminal without restarting its shell.
 
-### Added
-
-- Click the × beside a search heading to remove just that search. Press Escape in the
-  results panel to hide it and return focus to the editor.
 - Select multiple search result lines with Ctrl/Cmd-click, Shift-click or Shift+Up/Down;
   Ctrl/Cmd+A selects all results (including folded groups), and Ctrl/Cmd+C copies
   their displayed line text in result order without headings or line-number prefixes.
+- Spell Checker offers spelling suggestions and adds the clicked word to the personal
+  dictionary from the editor context menu.
+- Download Languages includes German, French, Spanish and Russian UTF-8 dictionaries;
+  Preferences explains the comma-separated languages checked together.
+
+### Changed
+
+- Upgrade GPUI Kit to 1.1, tree-sitter C# to 0.25 and Wasmtime to 52.0.1
+  (including the security fixes); update other dependencies.
 
 ### Fixed
 
-- Clear discards pending results and progress. Find All limits queued rows during dense
-  searches and checks for cancellation while grouping matches.
-- Wrapped rows keep their heights when scrolling or stopping a search. CRLF previews
-  preserve the full navigation target, and F4 visits each match once across batches.
+- Keep unsaved tabs open when a backup fails, when further edits arrive during a save, or when
+  their file goes to the recycle bin. Serialize saves of the same document and prevent two
+  pending Save As commands from claiming the same target.
+- Isolate simultaneous sessions, recover drafts from closed instances, and apply backup
+  preferences immediately. Preserve leading U+FEFF in drafts and support long file names.
+- Refuse destructive case-only renames and cross-volume moves that would lose links.
+  Monitoring now notices rewrites of the same size.
+- Respect read-only mode in new tabs and bulk replacement. Stop replacing on cancellation
+  or a regular-expression error, edit each physical file once and keep EBCDIC line endings.
+- Refresh HEX, wrapping and previews after reloads. Moving in HEX across long multibyte
+  text no longer splits a character. Recognize braces in paths and exclamation marks in
+  PlantUML include directories.
+- Reopen renamed documents under the new URI in language servers, reject stale multi-file
+  edits and release requests that time out.
+- Validate plugin and dictionary updates before replacing working installations and restore
+  the previous files if a replacement fails.
+- Read Hunspell dictionary pairs according to their declared encoding rather than
+  silently treating every file as UTF-8; preserve Hunspell capitalization rules for Cyrillic.
 
 ## [0.9.5] - 2026-12-20
 
@@ -1291,8 +1306,8 @@ The first release: a Notepad++-like editor for Windows, Linux and macOS.
   entirely (`updates.mode = "off"`).
 - Nightly builds of `main` on the nightly channel.
 
-[Unreleased]: https://github.com/kalstein00/Birchpad/compare/fork-0.9.5-kalstein.2...HEAD
-[0.9.5-kalstein.2]: https://github.com/kalstein00/Birchpad/compare/fork-0.9.5-kalstein.1...fork-0.9.5-kalstein.2
+[Unreleased]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.6...HEAD
+[0.9.6]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.2...v0.9.3
