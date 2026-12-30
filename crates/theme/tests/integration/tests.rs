@@ -10,7 +10,7 @@ fn builtins_are_complete_and_round_trip() {
         .iter()
         .map(|theme| theme.name.as_str())
         .collect();
-    assert_eq!(names, [DEFAULT, DARK, BIRCH, FOREST]);
+    assert_eq!(names, [DEFAULT, DARK, BIRCH, FOREST, NOTEPADPP]);
     assert!(!Theme::default_theme().dark);
     assert!(Theme::builtin(DARK).unwrap().dark);
     for theme in Theme::builtins() {

@@ -18,6 +18,9 @@ pub(crate) const GAP: f32 = 5.;
 
 pub(crate) fn enabled(cx: &App) -> bool {
     AppState::global(cx).settings.appearance.workbench
+        && !crate::theme::current()
+            .name
+            .eq_ignore_ascii_case(birchpad_theme::NOTEPADPP)
 }
 
 /// A group with a single outline, rather than a border on each item within it.

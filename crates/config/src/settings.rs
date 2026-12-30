@@ -21,7 +21,7 @@ mod updates;
 
 pub use appearance::{
     AppearanceSettings, DEFAULT_TOOLBAR, DarkTone, DarkToneColors, InterfaceMode, ToolbarSettings,
-    ToolbarSize,
+    AppIcon, ToolbarSize,
 };
 pub use completion::CompletionSettings;
 pub use editor::{

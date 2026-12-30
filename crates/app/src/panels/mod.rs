@@ -131,7 +131,8 @@ impl PanelKind {
 
     pub fn side(self) -> Side {
         match self {
-            Self::FunctionList
+            Self::DocumentList
+            | Self::FunctionList
             | Self::DocumentMap
             | Self::PluginPanel
             | Self::JsonViewer
@@ -221,6 +222,119 @@ pub fn project_panel(panel: u8) -> Result<PanelKind> {
     Ok(PanelKind::Project(panel))
 }
 
+/// Drag payload for moving a panel between Left dock, Right dock, or floating OS window.
+#[derive(Clone, Copy)]
+struct DraggedPanel(PanelKind);
+
+struct DraggedPanelPreview {
+    title: String,
+}
+
+impl Render for DraggedPanelPreview {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let colors = crate::theme::ui();
+        div()
+            .px_2()
+            .py(px(2.))
+            .text_xs()
+            .bg(crate::theme::paint(colors.background))
+            .text_color(crate::theme::paint(colors.text))
+            .border_1()
+            .border_color(crate::theme::paint(colors.border))
+            .shadow_md()
+            .child(self.title.clone())
+    }
+}
+
+/// Standalone floating OS window hosting a popped-out panel (like Notepad++).
+struct FloatingPanelWindow {
+    kind: PanelKind,
+    view: AnyView,
+    workspace: gpui_kit::WeakEntity<Workspace>,
+}
+
+impl Render for FloatingPanelWindow {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let colors = crate::theme::ui();
+        let kind = self.kind;
+        let ws_left = self.workspace.clone();
+        let ws_right = self.workspace.clone();
+        let ws_close = self.workspace.clone();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(crate::theme::paint(colors.background))
+            .text_color(crate::theme::paint(colors.text))
+            .text_xs()
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(22.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .px_1()
+                    .gap_1()
+                    .bg(crate::theme::paint(colors.surface))
+                    .border_b_1()
+                    .border_color(crate::theme::paint(colors.border))
+                    .child(div().flex_1().truncate().child(kind.translated_title()))
+                    .child(
+                        div()
+                            .id("float-dock-left")
+                            .px_1()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(crate::theme::paint(colors.hovered)))
+                            .tooltip(|w, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new("Dock left").build(w, cx)
+                            })
+                            .on_click(move |_, window, cx| {
+                                ws_left
+                                    .update(cx, |ws, cx| ws.move_panel_to_side(kind, Side::Left, cx))
+                                    .ok();
+                                window.remove_window();
+                            })
+                            .child("◧"),
+                    )
+                    .child(
+                        div()
+                            .id("float-dock-right")
+                            .px_1()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(crate::theme::paint(colors.hovered)))
+                            .tooltip(|w, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new("Dock right").build(w, cx)
+                            })
+                            .on_click(move |_, window, cx| {
+                                ws_right
+                                    .update(cx, |ws, cx| {
+                                        ws.move_panel_to_side(kind, Side::Right, cx)
+                                    })
+                                    .ok();
+                                window.remove_window();
+                            })
+                            .child("◨"),
+                    )
+                    .child(
+                        div()
+                            .id("float-close")
+                            .px_1()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(crate::theme::paint(colors.hovered)))
+                            .on_click(move |_, window, cx| {
+                                ws_close
+                                    .update(cx, |ws, cx| ws.close_panel(kind, cx))
+                                    .ok();
+                                window.remove_window();
+                            })
+                            .child("×"),
+                    ),
+            )
+            .child(div().flex_1().min_h(px(0.)).child(self.view.clone()))
+    }
+}
+
 /// The open panels and the dock each is shown in.
 #[derive(Default)]
 pub struct Docks {
@@ -228,6 +342,10 @@ pub struct Docks {
     pub open: Vec<PanelKind>,
     /// The panel each side shows (left, right).
     shown: [Option<PanelKind>; 2],
+    /// User-overridden dock side for each panel (left or right).
+    sides: HashMap<PanelKind, Side>,
+    /// Popped-out floating windows by panel kind.
+    floating: HashMap<PanelKind, gpui_kit::AnyWindowHandle>,
     pub(crate) views: HashMap<PanelKind, AnyView>,
     widths: [Option<u16>; 2],
     pub(crate) document_map_marks: Option<Entity<birchpad_panels::DocumentMapMarks>>,
@@ -253,12 +371,21 @@ impl Docks {
         self.open.contains(&kind)
     }
 
-    /// The dock tabs of `side`, in the order they were opened.
+    /// Which side `kind` is docked on (respecting user drag overrides).
+    pub fn side_of(&self, kind: PanelKind) -> Side {
+        self.sides.get(&kind).copied().unwrap_or_else(|| kind.side())
+    }
+
+    /// The dock tabs of `side`, in the order they were opened (excluding floating panels).
     pub fn on_side(&self, side: Side) -> Vec<PanelKind> {
         self.open
             .iter()
             .copied()
-            .filter(|kind| *kind != PanelKind::DocumentMap && kind.side() == side)
+            .filter(|kind| {
+                *kind != PanelKind::DocumentMap
+                    && !self.floating.contains_key(kind)
+                    && self.side_of(*kind) == side
+            })
             .collect()
     }
 
@@ -295,8 +422,9 @@ impl Workspace {
         if !self.docks.is_open(kind) {
             self.docks.open.push(kind);
         }
-        if kind != PanelKind::DocumentMap {
-            self.docks.shown[side_index(kind.side())] = Some(kind);
+        if kind != PanelKind::DocumentMap && !self.docks.floating.contains_key(&kind) {
+            let side = self.docks.side_of(kind);
+            self.docks.shown[side_index(side)] = Some(kind);
         }
         self.panels_changed(cx);
         if kind == PanelKind::Commits {
@@ -305,6 +433,11 @@ impl Workspace {
     }
 
     pub fn close_panel(&mut self, kind: PanelKind, cx: &mut Context<Self>) {
+        if let Some(handle) = self.docks.floating.remove(&kind) {
+            cx.defer(move |cx| {
+                handle.update(cx, |_, window, _| window.remove_window()).ok();
+            });
+        }
         if !self.docks.is_open(kind) {
             return;
         }
@@ -316,7 +449,7 @@ impl Workspace {
             self.panels_changed(cx);
             return;
         }
-        let side = kind.side();
+        let side = self.docks.side_of(kind);
         if self.docks.shown(side) == Some(kind) {
             // The panel opened last on that side takes its place.
             self.docks.shown[side_index(side)] = self.docks.on_side(side).last().copied();
@@ -327,12 +460,96 @@ impl Workspace {
     /// Shows `kind` in its dock: a click on its tab.
     pub fn show_panel(&mut self, kind: PanelKind, cx: &mut Context<Self>) {
         if kind != PanelKind::DocumentMap && self.docks.is_open(kind) {
-            self.docks.shown[side_index(kind.side())] = Some(kind);
+            let side = self.docks.side_of(kind);
+            self.docks.shown[side_index(side)] = Some(kind);
             if kind == PanelKind::Commits {
                 self.refresh_commits(cx);
             }
             cx.notify();
         }
+    }
+
+    /// Moves `kind` to the Left or Right dock (also re-docking it if it was floating).
+    pub fn move_panel_to_side(&mut self, kind: PanelKind, target: Side, cx: &mut Context<Self>) {
+        if kind == PanelKind::DocumentMap || !self.docks.is_open(kind) {
+            return;
+        }
+        if let Some(handle) = self.docks.floating.remove(&kind) {
+            cx.defer(move |cx| {
+                handle.update(cx, |_, window, _| window.remove_window()).ok();
+            });
+        }
+        let old_side = self.docks.side_of(kind);
+        self.docks.sides.insert(kind, target);
+        if old_side != target && self.docks.shown(old_side) == Some(kind) {
+            self.docks.shown[side_index(old_side)] = self.docks.on_side(old_side).last().copied();
+        }
+        self.docks.shown[side_index(target)] = Some(kind);
+        cx.notify();
+    }
+
+    /// Pops `kind` out of its dock into a standalone resizable floating OS window.
+    pub fn float_panel(&mut self, kind: PanelKind, cx: &mut Context<Self>) {
+        if kind == PanelKind::DocumentMap || !self.docks.is_open(kind) {
+            return;
+        }
+        if self.docks.floating.contains_key(&kind) {
+            return;
+        }
+        let Some(view) = self.docks.view(kind).cloned() else {
+            return;
+        };
+        let old_side = self.docks.side_of(kind);
+        let workspace = cx.entity().downgrade();
+        let options = gpui_kit::WindowOptions {
+            window_bounds: Some(gpui_kit::WindowBounds::Windowed(gpui_kit::Bounds::centered(
+                None,
+                gpui_kit::size(px(320.), px(460.)),
+                cx,
+            ))),
+            titlebar: Some(gpui_kit::TitlebarOptions {
+                title: Some(kind.translated_title().into()),
+                ..gpui_kit::TitlebarOptions::default()
+            }),
+            kind: gpui_kit::WindowKind::Floating,
+            window_min_size: Some(gpui_kit::size(px(200.), px(200.))),
+            is_resizable: true,
+            is_minimizable: false,
+            app_id: Some(crate::APP_ID.to_owned()),
+            ..gpui_kit::WindowOptions::default()
+        };
+        let ws_insert = workspace.clone();
+        let _ = gpui_kit::open_window(options, cx, move |win, cx| {
+            let handle = win.window_handle();
+            crate::workspace::register_aux_window(handle, cx);
+            ws_insert
+                .update(cx, |ws, cx| {
+                    ws.docks.floating.insert(kind, handle);
+                    if ws.docks.shown(old_side) == Some(kind) {
+                        ws.docks.shown[side_index(old_side)] =
+                            ws.docks.on_side(old_side).last().copied();
+                    }
+                    cx.notify();
+                })
+                .ok();
+            let ws_close = workspace.clone();
+            win.on_window_should_close(cx, move |_, cx| {
+                ws_close
+                    .update(cx, |ws, cx| {
+                        ws.docks.floating.remove(&kind);
+                        let side = ws.docks.side_of(kind);
+                        ws.docks.shown[side_index(side)] = Some(kind);
+                        cx.notify();
+                    })
+                    .ok();
+                true
+            });
+            cx.new(|_| FloatingPanelWindow {
+                kind,
+                view,
+                workspace,
+            })
+        });
     }
 
     fn panels_changed(&mut self, cx: &mut Context<Self>) {
@@ -435,9 +652,22 @@ impl Workspace {
                 .size_range(px(f32::from(minimum))..px(f32::from(maximum)))
                 .child(element)
         };
+        let center_drop = div()
+            .id("center-panel-drop")
+            .size_full()
+            .drag_over::<DraggedPanel>(|style, _, _, _| {
+                style
+                    .border_2()
+                    .border_color(crate::theme::paint(crate::theme::ui().accent))
+            })
+            .on_drop(cx.listener(|this, dragged: &DraggedPanel, _, cx| {
+                this.float_panel(dragged.0, cx);
+            }))
+            .child(center)
+            .into_any_element();
         h_resizable(id)
             .when_some(left, |group, left| group.child(dock(left, 0)))
-            .child(resizable_panel().child(center))
+            .child(resizable_panel().child(center_drop))
             .when_some(right, |group, right| group.child(dock(right, 1)))
             .on_resize(
                 cx.listener(move |this, state: &Entity<ResizableState>, _, cx| {
@@ -478,7 +708,27 @@ impl Workspace {
         let shown = self.docks.shown(side)?;
         let view = self.docks.view(shown)?.clone();
         let open = self.docks.on_side(side);
-        let header = if open.len() > 1 {
+        let sharp = crate::theme::current()
+            .name
+            .eq_ignore_ascii_case(birchpad_theme::NOTEPADPP);
+        let header = if sharp || open.len() <= 1 {
+            let drag_title = shown.translated_title();
+            div()
+                .id(("dock-header-drag", side_index(side)))
+                .px_2()
+                .flex_1()
+                .h_full()
+                .flex()
+                .items_center()
+                .truncate()
+                .cursor_grab()
+                .on_drag(DraggedPanel(shown), move |_, _, _, cx| {
+                    let title = drag_title.clone();
+                    cx.new(|_| DraggedPanelPreview { title })
+                })
+                .child(shown.translated_title())
+                .into_any_element()
+        } else {
             let selected = open.iter().position(|kind| *kind == shown).unwrap_or(0);
             let kinds = open.clone();
             TabBar::new(("dock-tabs", side_index(side)))
@@ -495,13 +745,86 @@ impl Workspace {
                         .map(|kind| Tab::new().label(kind.translated_title())),
                 )
                 .into_any_element()
-        } else {
-            div()
-                .px_2()
-                .flex_1()
-                .child(shown.translated_title())
-                .into_any_element()
         };
+        let pop_out = sharp.then(|| {
+            div()
+                .id(("float-panel", side_index(side)))
+                .px_1()
+                .h_full()
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .text_xs()
+                .text_color(crate::theme::paint(crate::theme::ui().muted))
+                .hover(|s| s.bg(crate::theme::paint(crate::theme::ui().hovered)))
+                .tooltip(|w, cx| {
+                    gpui_kit::component::tooltip::Tooltip::new("Float panel").build(w, cx)
+                })
+                .on_click(cx.listener(move |this, _, _, cx| this.float_panel(shown, cx)))
+                .child("↗")
+        });
+        let bottom_tabs = (sharp && open.len() > 1).then(|| {
+            let tabs = open.iter().copied().enumerate().map(|(idx, kind)| {
+                let is_active = kind == shown;
+                let title = kind.translated_title();
+                let drag_title = title.clone();
+                let icon_img = crate::toolbar::npp_icon(kind.command());
+                let fallback = match kind {
+                    PanelKind::Project(n) => format!("P{n}"),
+                    PanelKind::Commits => "G".to_owned(),
+                    PanelKind::JsonViewer => "{}".to_owned(),
+                    PanelKind::CsvViewer => "≡".to_owned(),
+                    PanelKind::PluginPanel => "◆".to_owned(),
+                    _ => kind
+                        .title()
+                        .chars()
+                        .next()
+                        .map(|c| c.to_string())
+                        .unwrap_or_default(),
+                };
+                div()
+                    .id(("dock-bottom-tab", side_index(side) * 100 + idx))
+                    .w(px(26.))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .border_r_1()
+                    .border_color(gpui_kit::rgb(0x4d4d4d))
+                    .when(is_active, |el| el.bg(gpui_kit::rgb(0x3f3f3f)))
+                    .when(!is_active, |el| {
+                        el.bg(gpui_kit::rgb(0x202020))
+                            .hover(|s| s.bg(gpui_kit::rgb(0x383838)))
+                    })
+                    .tooltip(move |w, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(title.clone()).build(w, cx)
+                    })
+                    .on_drag(DraggedPanel(kind), move |_, _, _, cx| {
+                        let title = drag_title.clone();
+                        cx.new(|_| DraggedPanelPreview { title })
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_panel(kind, cx)))
+                    .child(match icon_img {
+                        Some(image) => gpui_kit::img(gpui_kit::ImageSource::Image(image))
+                            .w(px(15.))
+                            .h(px(15.))
+                            .into_any_element(),
+                        None => div().text_xs().child(fallback).into_any_element(),
+                    })
+            });
+            div()
+                .flex_none()
+                .h(px(23.))
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_center()
+                .bg(gpui_kit::rgb(0x202020))
+                .border_t_1()
+                .border_color(crate::theme::paint(crate::theme::ui().border))
+                .children(tabs)
+        });
         let close = Button::new(("close-panel", side_index(side)))
             .small()
             .ghost()
@@ -523,22 +846,47 @@ impl Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .bg(crate::theme::paint(crate::theme::ui().background))
-            .text_size(px(13.))
+            .drag_over::<DraggedPanel>(|style, _, _, _| {
+                style
+                    .border_2()
+                    .border_color(crate::theme::paint(crate::theme::ui().accent))
+            })
+            .on_drop(cx.listener(move |this, dragged: &DraggedPanel, _, cx| {
+                this.move_panel_to_side(dragged.0, side, cx);
+            }))
+            .bg(if sharp {
+                crate::theme::paint(crate::theme::current().editor.background)
+            } else {
+                crate::theme::paint(crate::theme::ui().background)
+            })
+            .text_size(px(if sharp { 12. } else { 13. }))
             .child(
-                bar(BarColors::surface(), Line::Under)
-                    .h(px(30.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .pl_1()
-                            .overflow_hidden()
-                            .child(header),
-                    )
-                    .child(close),
+                bar(
+                    if sharp {
+                        BarColors {
+                            background: crate::theme::ui().background,
+                            text: crate::theme::ui().text,
+                            border: crate::theme::ui().border,
+                        }
+                    } else {
+                        BarColors::surface()
+                    },
+                    Line::Under,
+                )
+                .h(px(if sharp { 22. } else { 30. }))
+                .child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .min_w(px(0.))
+                        .overflow_hidden()
+                        .child(header),
+                )
+                .children(pop_out)
+                .child(close),
             )
-            .child(div().flex_1().min_h(px(0.)).child(view));
+            .child(div().flex_1().min_h(px(0.)).child(view))
+            .children(bottom_tabs);
         Some(if workbench {
             let margin = div().size_full();
             let margin = match side {

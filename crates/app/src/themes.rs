@@ -158,6 +158,7 @@ pub fn apply(theme: Theme, cx: &mut App) {
     let smooth = AppState::global(cx).settings.editor.smooth_font;
     cx.set_text_rendering_mode(text_rendering(smooth));
     let ui = interface.unwrap_or(theme.ui);
+    let sharp = theme.name.eq_ignore_ascii_case(birchpad_theme::NOTEPADPP);
     crate::theme::set_interface(interface);
     crate::theme::set(theme);
     let mode = if dark {
@@ -166,7 +167,7 @@ pub fn apply(theme: Theme, cx: &mut App) {
         gpui_kit::component::ThemeMode::Light
     };
     gpui_kit::component::Theme::change(mode, None, cx);
-    if workbench {
+    if workbench || sharp {
         // Dialogs, popovers and inputs must take their surfaces from the same theme as the
         // workspace. Keep GPUI's semantic action colors (e.g. destructive buttons) intact.
         use crate::theme::paint;
@@ -190,8 +191,8 @@ pub fn apply(theme: Theme, cx: &mut App) {
             colors.sidebar = paint(ui.surface).into();
             colors.sidebar_border = paint(ui.border).into();
             colors.sidebar_foreground = paint(ui.text).into();
-            components.radius = gpui_kit::px(5.);
-            components.radius_lg = gpui_kit::px(9.);
+            components.radius = gpui_kit::px(if sharp { 0. } else { 5. });
+            components.radius_lg = gpui_kit::px(if sharp { 0. } else { 9. });
         });
     }
     birchpad_menu_bar::set_colors(birchpad_menu_bar::Colors {
@@ -201,6 +202,7 @@ pub fn apply(theme: Theme, cx: &mut App) {
         selected: ui.selected.to_rgb(),
         hovered: ui.hovered.to_rgb(),
         muted: ui.faint.to_rgb(),
+        sharp,
     });
     cx.refresh_windows();
 }

@@ -140,6 +140,12 @@ pub(super) const ENTRIES: &[Entry] = &[
     ),
     entry(
         "Appearance",
+        "appearance.app-icon",
+        "App icon",
+        Kind::Choice(&[("notepadpp", "Notepad++"), ("birchpad", "Birchpad")]),
+    ),
+    entry(
+        "Appearance",
         "appearance.document-map-width",
         "Document Map width (px)",
         Kind::Number { min: 64, max: 240 },

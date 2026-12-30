@@ -23,7 +23,6 @@ use std::collections::HashMap;
 use anyhow::Result;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::radio::RadioGroup;
 use gpui_kit::{App, AppContext as _, Context, Entity, WeakEntity, Window, div, prelude::*, px};
@@ -70,27 +69,81 @@ pub fn open(workspace: WeakEntity<Workspace>, window: &mut Window, cx: &mut App)
 pub fn open_at(
     workspace: WeakEntity<Workspace>,
     section: Option<&str>,
-    window: &mut Window,
+    _window: &mut Window,
     cx: &mut App,
 ) {
-    let preferences = cx.new(|cx| {
-        let mut preferences = Preferences::new(workspace, window, cx);
-        if let Some(index) =
-            section.and_then(|section| sections().iter().position(|known| *known == section))
-        {
-            preferences.section = index;
-        }
-        preferences
+    let section_owned = section.map(str::to_owned);
+    let options = gpui_kit::WindowOptions {
+        window_bounds: Some(gpui_kit::WindowBounds::Windowed(gpui_kit::Bounds::centered(
+            None,
+            gpui_kit::size(px(720.), px(460.)),
+            cx,
+        ))),
+        titlebar: Some(gpui_kit::TitlebarOptions {
+            title: Some(t!("preferences.preferences").into()),
+            ..gpui_kit::TitlebarOptions::default()
+        }),
+        kind: gpui_kit::WindowKind::Floating,
+        window_min_size: Some(gpui_kit::size(px(540.), px(360.))),
+        is_resizable: true,
+        is_minimizable: false,
+        app_id: Some(crate::APP_ID.to_owned()),
+        ..gpui_kit::WindowOptions::default()
+    };
+    let _ = gpui_kit::open_window(options, cx, move |win, cx| {
+        crate::workspace::register_aux_window(win.window_handle(), cx);
+        let preferences = cx.new(|cx| {
+            let mut preferences = Preferences::new(workspace, win, cx);
+            if let Some(index) = section_owned
+                .as_deref()
+                .and_then(|section| sections().iter().position(|known| *known == section))
+            {
+                preferences.section = index;
+            }
+            preferences
+        });
+        #[cfg(feature = "test-support")]
+        OPENED.with(|opened| *opened.borrow_mut() = Some(preferences.downgrade()));
+        cx.new(|_| PreferencesWindow { preferences })
     });
-    #[cfg(feature = "test-support")]
-    OPENED.with(|opened| *opened.borrow_mut() = Some(preferences.downgrade()));
-    birchpad_ui::open_dialog(window, cx, move |dialog, _, _| {
-        dialog
-            .title(t!("preferences.preferences"))
-            .w(px(720.))
-            .child(preferences.clone())
-            .footer(DialogFooter::new().child(crate::workspace::dialog_close("common.close")))
-    });
+}
+
+struct PreferencesWindow {
+    preferences: Entity<Preferences>,
+}
+
+impl Render for PreferencesWindow {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        use gpui_kit::component::Sizable as _;
+        use gpui_kit::component::button::Button;
+        let colors = ui();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(paint(colors.background))
+            .text_color(paint(colors.text))
+            .text_xs()
+            .p_2()
+            .gap_2()
+            .child(div().flex_1().min_h(px(0.)).child(self.preferences.clone()))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_row()
+                    .justify_end()
+                    .pt_1()
+                    .border_t_1()
+                    .border_color(paint(colors.border))
+                    .child(
+                        Button::new("preferences-close")
+                            .small()
+                            .label(t!("common.close"))
+                            .on_click(|_, window, _| window.remove_window()),
+                    ),
+            )
+    }
 }
 
 #[cfg(feature = "test-support")]
@@ -199,6 +252,9 @@ impl Preferences {
         match value.and_then(|value| set(key, value, cx)) {
             Ok(()) => {
                 self.errors.remove(key);
+                if key == "appearance.app-icon" {
+                    crate::workspace::apply_app_icon(cx);
+                }
                 self.workspace
                     .update(cx, |workspace, cx| workspace.refresh_views(cx))
                     .ok();
@@ -253,7 +309,7 @@ impl Render for Preferences {
         let sections = sections();
         let state = AppState::global(cx);
         let settings = state.settings.clone();
-        let workbench = settings.appearance.workbench;
+        let workbench = crate::workbench::enabled(cx);
         let locked_keys: Vec<&str> = ENTRIES
             .iter()
             .map(|entry| entry.key)
@@ -273,9 +329,16 @@ impl Render for Preferences {
                 .id(("preferences-section", index))
                 .debug_selector(move || format!("preferences-section-{index}"))
                 .px_2()
-                .py_1()
-                .when(index == self.section, |row| row.bg(paint(colors.selected)))
-                .hover(|row| row.bg(paint(colors.hovered)))
+                .py(px(2.))
+                .text_xs()
+                .cursor_pointer()
+                .when(index == self.section, |row| {
+                    row.bg(gpui_kit::rgb(0x0078d7))
+                        .text_color(gpui_kit::rgb(0xffffff))
+                })
+                .when(index != self.section, |row| {
+                    row.hover(|row| row.bg(paint(colors.hovered)))
+                })
                 .child(label(name))
                 .on_click(cx.listener(move |this, _, _, cx| this.select_section(index, cx)))
         });
@@ -409,31 +472,32 @@ impl Render for Preferences {
         div()
             .flex()
             .flex_row()
-            .gap_4()
-            .h(px(380.))
-            // Both scroll: there are more sections, and some sections have more rows, than
-            // the dialog's height shows.
+            .gap_3()
+            .size_full()
+            .min_h(px(0.))
+            .text_xs()
             .child(
                 div()
                     .id("preferences-sections")
                     .flex_none()
-                    .w(px(150.))
+                    .w(px(155.))
+                    .h_full()
                     .overflow_y_scroll()
+                    .bg(paint(colors.surface))
                     .border_1()
                     .border_color(paint(colors.border))
-                    .when(workbench, |rail| {
-                        rail.rounded(px(8.)).p_1().bg(paint(colors.surface))
-                    })
+                    .when(workbench, |rail| rail.rounded(px(8.)).p_1())
                     .children(list),
             )
             .child(
                 div()
                     .id("preferences-rows")
                     .min_w_0()
+                    .h_full()
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .gap_3()
+                    .gap_2()
                     .overflow_y_scroll()
                     .when(workbench, |rows| {
                         rows.rounded(px(8.))

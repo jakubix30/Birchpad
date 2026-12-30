@@ -521,7 +521,7 @@ impl EditorView {
         cx.notify();
     }
 
-    pub(crate) fn mouse_up(
+    pub fn mouse_up(
         &mut self,
         event: &MouseUpEvent,
         _: &mut Window,

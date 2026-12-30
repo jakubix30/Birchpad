@@ -38,6 +38,98 @@ pub use birchpad_ui::{
     dialog_action, dialog_close, report_error, report_info, report_success, report_warning,
 };
 
+/// Auxiliary floating windows (Preferences, Style Configurator) closed when the main window closes.
+#[derive(Default)]
+pub struct AuxWindows(pub Vec<gpui_kit::AnyWindowHandle>);
+
+impl gpui_kit::Global for AuxWindows {}
+
+pub fn register_aux_window(handle: gpui_kit::AnyWindowHandle, cx: &mut App) {
+    let windows = &mut cx.default_global::<AuxWindows>().0;
+    windows.retain(|h| *h != handle);
+    windows.push(handle);
+}
+
+pub fn close_aux_windows(cx: &mut App) {
+    let handles = std::mem::take(&mut cx.default_global::<AuxWindows>().0);
+    if handles.is_empty() {
+        return;
+    }
+    cx.defer(move |cx| {
+        for handle in handles {
+            handle.update(cx, |_, window, _| window.remove_window()).ok();
+        }
+    });
+}
+
+/// Applies the configured app icon (`Notepad++` or `Birchpad`) to all open windows.
+pub fn apply_app_icon(cx: &mut App) {
+    let icon = crate::app_state::AppState::global(cx)
+        .settings
+        .appearance
+        .app_icon;
+    #[cfg(windows)]
+    {
+        let res_id: usize = match icon {
+            birchpad_config::AppIcon::Notepadpp => 1,
+            birchpad_config::AppIcon::Birchpad => 2,
+        };
+        let handles = cx.windows();
+        for handle in handles {
+            handle
+                .update(cx, |_, window, _| set_window_icon_win32(window, res_id))
+                .ok();
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = icon;
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn set_window_icon_win32(window: &Window, res_id: usize) {
+    use raw_window_handle::RawWindowHandle;
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
+        SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SendMessageW, WM_SETICON,
+    };
+    let Ok(raw) = raw_window_handle::HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let RawWindowHandle::Win32(win32) = raw.as_raw() else {
+        return;
+    };
+    let hwnd = win32.hwnd.get() as *mut core::ffi::c_void;
+    // SAFETY: GetModuleHandleW(null) returns the current exe module handle; res_id matches build.rs.
+    unsafe {
+        let hinst = GetModuleHandleW(core::ptr::null());
+        let name = res_id as *const u16;
+        let big = LoadImageW(
+            hinst,
+            name,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXICON),
+            GetSystemMetrics(SM_CYICON),
+            LR_DEFAULTCOLOR,
+        );
+        let small = LoadImageW(
+            hinst,
+            name,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON),
+            LR_DEFAULTCOLOR,
+        );
+        if !big.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, big as isize);
+        }
+        if !small.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, small as isize);
+        }
+    }
+}
+
 pub struct Workspace {
     focus_handle: FocusHandle,
     /// Notepad++'s main and second views. A pane without tabs is hidden; split view shows both.
@@ -47,6 +139,7 @@ pub struct Workspace {
     sync_vertical: bool,
     sync_horizontal: bool,
     menu_bar: Option<Entity<MenuBar>>,
+    tab_list_open: bool,
     pub find_bar: Entity<FindBar>,
     /// The panel's events; made again when the panel moves to or from its window.
     pub(crate) find_events: Subscription,
@@ -123,6 +216,7 @@ impl Workspace {
             sync_vertical: false,
             sync_horizontal: false,
             menu_bar: None,
+            tab_list_open: false,
             find_bar,
             find_events,
             find_window_handle: None,
@@ -177,6 +271,18 @@ impl Workspace {
         this.refresh_menus(cx);
         // The window's close button: ask about unsaved changes first, unless they are backed
         // up, and save the session.
+        #[cfg(windows)]
+        {
+            let res_id: usize = match crate::app_state::AppState::global(cx)
+                .settings
+                .appearance
+                .app_icon
+            {
+                birchpad_config::AppIcon::Notepadpp => 1,
+                birchpad_config::AppIcon::Birchpad => 2,
+            };
+            set_window_icon_win32(window, res_id);
+        }
         let workspace = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             workspace
@@ -191,6 +297,7 @@ impl Workspace {
                         }
                         crate::language_servers::forget_workspace(cx.entity_id(), cx);
                         crate::git::forget_workspace(cx.entity_id(), cx);
+                        close_aux_windows(cx);
                         return true;
                     }
                     let ready = workspace.prepare_to_quit(window, cx);
@@ -199,6 +306,7 @@ impl Workspace {
                             this.update(cx, |_, cx| {
                                 crate::language_servers::forget_workspace(cx.entity_id(), cx);
                                 crate::git::forget_workspace(cx.entity_id(), cx);
+                                close_aux_windows(cx);
                             })
                             .ok();
                             cx.update(|window, _| window.remove_window()).ok();

@@ -67,6 +67,8 @@ pub struct Colors {
     pub hovered: u32,
     /// Shortcuts, submenu arrows and disabled items.
     pub muted: u32,
+    /// Use sharp (0px) corners like classic Notepad++ menus.
+    pub sharp: bool,
 }
 
 impl Default for Colors {
@@ -78,6 +80,7 @@ impl Default for Colors {
             selected: 0xddf4ff,
             hovered: 0xeaeef2,
             muted: 0x8c959f,
+            sharp: false,
         }
     }
 }
@@ -794,7 +797,7 @@ impl MenuBar {
                     .pl_1()
                     .pr_2()
                     .gap_2()
-                    .rounded(px(4.))
+                    .rounded(px(if colors().sharp { 0. } else { 4. }))
                     .when(selected, |row| row.bg(rgb(colors().selected)))
                     .when(disabled, |row| row.text_color(rgb(colors().muted)))
                     .child(
@@ -861,9 +864,15 @@ impl MenuBar {
             .bg(rgb(colors().background))
             .border_1()
             .border_color(rgb(colors().border))
-            .rounded(px(6.))
+            .rounded(px(if colors().sharp { 0. } else { 6. }))
             .shadow_md()
-            .text_sm()
+            .map(|popup| {
+                if colors().sharp {
+                    popup.text_xs()
+                } else {
+                    popup.text_sm()
+                }
+            })
             .text_color(rgb(colors().text))
             .children(rows)
             .into_any_element()
@@ -1034,14 +1043,23 @@ impl Render for MenuBar {
                 div()
                     .id(ElementId::Name(format!("menu-{index}").into()))
                     .relative()
+                    .when(colors().sharp, |el| el.h_full())
                     .child(
                         div()
                             .id(ElementId::Name(format!("menu-title-{index}").into()))
                             .debug_selector(move || format!("menu-title-{index}"))
-                            .px_2()
-                            .py(px(3.))
-                            .rounded(px(4.))
-                            .text_sm()
+                            .when(colors().sharp, |el| {
+                                el.h_full().flex().items_center().px(px(6.))
+                            })
+                            .when(!colors().sharp, |el| el.px_2().py(px(3.)))
+                            .rounded(px(if colors().sharp { 0. } else { 4. }))
+                            .map(|title| {
+                                if colors().sharp {
+                                    title.text_xs()
+                                } else {
+                                    title.text_sm()
+                                }
+                            })
                             .when(current == Some(index), |title| {
                                 title.bg(rgb(colors().selected))
                             })
@@ -1122,7 +1140,7 @@ impl Render for MenuBar {
             .flex()
             .flex_row()
             .items_center()
-            .gap_x_1()
+            .gap_x(px(if colors().sharp { 0. } else { 4. }))
             .child(
                 canvas(
                     move |bounds, _, cx| entity.update(cx, |this, _| this.bounds = bounds),

@@ -9,6 +9,8 @@ pub struct AppearanceSettings {
     /// Group the editor, docks and settings into framed surfaces. Turning it off restores
     /// the classic edge-to-edge workspace independently of the chosen color theme.
     pub workbench: bool,
+    /// Which application/window icon to show (taskbar and title bar).
+    pub app_icon: AppIcon,
     /// The left rail's pinned tools, in display order. An empty list pins nothing.
     pub workbench_tools: Vec<String>,
     /// The color theme as Birchpad starts: a built-in one (`Default`, `Dark`) or the name of a
@@ -139,6 +141,15 @@ pub(super) fn hex_color<'de, D: serde::Deserializer<'de>>(
     }
 }
 
+/// Which application icon to show in windows and the taskbar.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppIcon {
+    #[default]
+    Notepadpp,
+    Birchpad,
+}
+
 /// Notepad++'s Dark Mode for the interface.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -156,6 +167,7 @@ impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
             workbench: true,
+            app_icon: AppIcon::default(),
             workbench_tools: ["folders", "documents", "find", "terminal", "commits"]
                 .into_iter()
                 .map(str::to_owned)
@@ -220,6 +232,9 @@ pub const DEFAULT_TOOLBAR: &[&str] = &[
     "panel.document-list",
     "panel.function-list",
     "panel.folder-as-workspace",
+    "view.terminal",
+    "panel.clipboard-history",
+    "panel.character-panel",
     "|",
     "view.monitoring",
     "|",

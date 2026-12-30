@@ -46,7 +46,8 @@ pub use settings::{
     NewDocumentSettings, NonPrintingStyle, PaletteSettings, Paper, PluginInstall, PluginSettings,
     PreviewSettings, PrintColors, PrintSettings, SearchEngine, SearchEngineSettings,
     SearchingSettings, SessionSettings, Settings, SmartHighlighting, SpellScope, SpellSettings,
-    SqlSettings, TabSettings, TerminalSettings, TokenMatching, ToolbarSettings, ToolbarSize,
+    AppIcon, SqlSettings, TabSettings, TerminalSettings, TokenMatching, ToolbarSettings,
+    ToolbarSize,
     UpdateChannel, UpdateMode, UpdateSettings, WrapIndent,
 };
 pub use state::{

@@ -26,6 +26,8 @@ pub const DARK: &str = "Dark";
 pub const BIRCH: &str = "Birch";
 /// The forest-green dark counterpart to Birch.
 pub const FOREST: &str = "Forest";
+/// Notepad++ Dark Mode Default (Zenburn) 1:1 theme.
+pub const NOTEPADPP: &str = "Notepad++";
 
 /// The highlighting styles of a theme or of one language, by highlight name (`keyword`,
 /// `function.method`).
@@ -510,6 +512,7 @@ impl Theme {
             for (name, text, base) in [
                 (BIRCH, include_str!("themes/birch.toml"), 0),
                 (FOREST, include_str!("themes/forest.toml"), 1),
+                (NOTEPADPP, include_str!("themes/notepadpp.toml"), 1),
             ] {
                 let file: ThemeFile = toml::from_str(text)
                     .unwrap_or_else(|error| panic!("built-in theme {name}: {error}"));

@@ -8,7 +8,6 @@ use birchpad_theme::{Color, EditorColors, Style, Theme, UiColors};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, SharedString, WeakEntity, Window, div, prelude::*, px,
@@ -234,31 +233,83 @@ pub struct StyleConfigurator {
     pub error: Option<String>,
 }
 
-/// Opens the Style Configurator.
-pub fn open(workspace: WeakEntity<Workspace>, window: &mut Window, cx: &mut App) {
-    let configurator = cx.new(|cx| StyleConfigurator::new(workspace, window, cx));
-    let save = configurator.clone();
-    let cancel = configurator.clone();
-    birchpad_ui::open_dialog(window, cx, move |dialog, _, _| {
-        let save = save.clone();
-        let cancel = cancel.clone();
-        dialog
-            .title(t!("style-configurator.style-configurator"))
-            .w(px(820.))
-            .child(configurator.clone())
-            .footer(
-                DialogFooter::new()
-                    .child(crate::workspace::dialog_close("common.cancel"))
-                    .child(crate::workspace::dialog_action(
-                        Button::new("style-save").label(t!("style-configurator.save-close")),
-                    )),
-            )
-            .on_ok(move |_, _, cx| save.update(cx, |this, cx| this.save(cx)))
-            .on_cancel(move |_, _, cx| {
-                cancel.update(cx, |this, cx| this.revert(cx));
-                true
-            })
+/// Opens the Style Configurator in a resizable window.
+pub fn open(workspace: WeakEntity<Workspace>, _window: &mut Window, cx: &mut App) {
+    let options = gpui_kit::WindowOptions {
+        window_bounds: Some(gpui_kit::WindowBounds::Windowed(gpui_kit::Bounds::centered(
+            None,
+            gpui_kit::size(px(820.), px(500.)),
+            cx,
+        ))),
+        titlebar: Some(gpui_kit::TitlebarOptions {
+            title: Some(t!("style-configurator.style-configurator").into()),
+            ..gpui_kit::TitlebarOptions::default()
+        }),
+        kind: gpui_kit::WindowKind::Floating,
+        window_min_size: Some(gpui_kit::size(px(620.), px(380.))),
+        is_resizable: true,
+        is_minimizable: false,
+        app_id: Some(crate::APP_ID.to_owned()),
+        ..gpui_kit::WindowOptions::default()
+    };
+    let _ = gpui_kit::open_window(options, cx, move |win, cx| {
+        crate::workspace::register_aux_window(win.window_handle(), cx);
+        let configurator = cx.new(|cx| StyleConfigurator::new(workspace, win, cx));
+        cx.new(|_| StyleConfiguratorWindow { configurator })
     });
+}
+
+struct StyleConfiguratorWindow {
+    configurator: Entity<StyleConfigurator>,
+}
+
+impl Render for StyleConfiguratorWindow {
+    fn render(&mut self, _: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui_kit::component::Sizable as _;
+        let colors = ui();
+        let cancel = self.configurator.clone();
+        let save = self.configurator.clone();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(paint(colors.background))
+            .text_color(paint(colors.text))
+            .text_xs()
+            .p_2()
+            .gap_2()
+            .child(div().flex_1().min_h(px(0.)).child(self.configurator.clone()))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_row()
+                    .justify_end()
+                    .gap_2()
+                    .pt_1()
+                    .border_t_1()
+                    .border_color(paint(colors.border))
+                    .child(
+                        Button::new("style-cancel")
+                            .small()
+                            .label(t!("common.cancel"))
+                            .on_click(move |_, window, cx| {
+                                cancel.update(cx, |this, cx| this.revert(cx));
+                                window.remove_window();
+                            }),
+                    )
+                    .child(
+                        Button::new("style-save")
+                            .small()
+                            .label(t!("style-configurator.save-close"))
+                            .on_click(move |_, window, cx| {
+                                if save.update(cx, |this, cx| this.save(cx)) {
+                                    window.remove_window();
+                                }
+                            }),
+                    ),
+            )
+    }
 }
 
 impl StyleConfigurator {
@@ -445,9 +496,14 @@ fn row(id: SharedString, label: String, selected: bool) -> gpui_kit::Stateful<gp
         .id(id)
         .px_2()
         .py(px(2.))
+        .text_xs()
         .whitespace_nowrap()
-        .when(selected, |row| row.bg(paint(colors.selected)))
-        .hover(|row| row.bg(paint(colors.hovered)))
+        .cursor_pointer()
+        .when(selected, |row| {
+            row.bg(gpui_kit::rgb(0x0078d7))
+                .text_color(gpui_kit::rgb(0xffffff))
+        })
+        .when(!selected, |row| row.hover(|row| row.bg(paint(colors.hovered))))
         .child(label)
 }
 
@@ -457,11 +513,13 @@ fn list(id: &'static str) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
         .flex_1()
-        .h(px(340.))
+        .h_full()
+        .min_h(px(180.))
         .overflow_y_scroll()
+        .bg(paint(colors.surface))
         .border_1()
         .border_color(paint(colors.border))
-        .text_sm()
+        .text_xs()
 }
 
 impl Render for StyleConfigurator {
@@ -553,7 +611,10 @@ impl Render for StyleConfigurator {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .size_full()
+            .min_h(px(0.))
+            .text_xs()
+            .gap_2()
             .child(
                 controls()
                     .flex()
@@ -584,11 +645,10 @@ impl Render for StyleConfigurator {
                 div()
                     .flex()
                     .flex_row()
-                    .flex_wrap()
+                    .flex_1()
+                    .min_h(px(0.))
                     .id("style-editor-fields")
-                    .max_h(px(380.))
-                    .overflow_y_scroll()
-                    .gap_3()
+                    .gap_2()
                     .child(
                         list("style-groups")
                             .when(compact, |list| list.min_w(px(135.)))

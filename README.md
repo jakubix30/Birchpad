@@ -1,3 +1,39 @@
+# Birchpad — Notepad++ Classic Fork
+
+**English** · [Polski](README.pl.md) · [Upstream: kalstein00/Birchpad](https://github.com/kalstein00/Birchpad)
+
+> **Fork version:** `1.0.0-a` (based on upstream `main` / `0.9.6`)  
+> Fork versioning uses letter suffixes (`<version>-a`, `<version>-b`, `<version>-c`, …) to stay cleanly aligned with upstream `main` releases.
+
+A fork of [Birchpad](https://github.com/kalstein00/Birchpad) tailored for a **1:1 classic Notepad++ Dark Mode Default (Zenburn)** experience — sharp corners, Notepad++ Fluent toolbar icons, compact menus & tabs, resizable multi-column Document List, and draggable/floating side panels.
+
+![Birchpad Notepad++ Dark Theme](docs/screenshots/notepadpp-theme.png)
+
+### Key Changes in This Fork
+
+- **Built-in `Notepad++` theme** (`crates/theme/src/themes/notepadpp.toml`) matched from `DarkModeDefault.xml` & `config.xml` (`#3f3f3f` editor, `#101010` current line, `#0c0c0c` gutter, `#80d4b2` active tab accent, `#202020` chrome).
+- **Sharp `0px` UI & classic layout** — automatically disables the rounded Workbench layout when the `Notepad++` theme is active.
+- **Notepad++ Fluent toolbar icons** — 31 official dark Fluent icons plus 3 custom matching icons (**Terminal**, **Clipboard History**, **Character Panel**) placed right next to the other panel buttons.
+- **Live app icon switcher** — `Settings > Preferences > Appearance > App icon` (`Notepad++` / `Birchpad`) switches window and taskbar icons live via Win32 `WM_SETICON`.
+- **Compact top menu bar** (`22px`) with full-height hover and right-side **`+`** (new), **`▼`** (open-tabs dropdown with `✓`), and **`×`** (close active tab) buttons.
+- **Compact tab bar** (`23px`) with a `3px` active indicator bar, editor-matched active tab background, and full-path hover tooltips.
+- **Right-docked `Document List`** with 3 resizable columns (`Name | Ext. | Path`), aligned borders, ellipsis truncation, dark-gray active row, blue hover highlight, and theme-aware colors.
+- **Compact bottom icon tabs & drag/float panels** — drag any panel header or icon tab between Left dock, Right dock, or the center editor to pop it out into a floating resizable OS window (or use `↗` / `◧` / `◨`).
+- **Standalone resizable `Preferences` & `Style Configurator` windows** with compact fonts, Notepad++ `#0078d7` selection highlight, and automatic close with the main window.
+- **Scrollbar drag fix** — dragging the editor scrollbar no longer stalls when moving the cursor over `Document List`.
+
+### Build
+
+```powershell
+cargo build -p birchpad
+# or release:
+cargo build --release -p birchpad
+```
+
+Select **`Notepad++`** in **`Settings > Style Configurator`**.
+
+---
+
 # Birchpad
 
 <img src="packaging/icons/birchpad.svg" alt="" width="96" align="right">

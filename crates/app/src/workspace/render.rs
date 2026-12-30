@@ -80,22 +80,204 @@ impl Render for Workspace {
             .flex_col()
             .bg(crate::theme::paint(crate::theme::ui().background))
             .text_color(crate::theme::paint(crate::theme::ui().text))
+            .on_mouse_move(cx.listener(|this, event: &gpui_kit::MouseMoveEvent, window, cx| {
+                if let Some(view) = this.active_view(cx)
+                    && view.read(cx).is_dragging()
+                {
+                    view.update(cx, |editor, cx| editor.mouse_move(event, window, cx));
+                }
+            }))
+            .on_mouse_up(
+                gpui_kit::MouseButton::Left,
+                cx.listener(|this, event: &gpui_kit::MouseUpEvent, window, cx| {
+                    if let Some(view) = this.active_view(cx)
+                        && view.read(cx).is_dragging()
+                    {
+                        view.update(cx, |editor, cx| editor.mouse_up(event, window, cx));
+                    }
+                }),
+            )
             .when_some(self.menu_bar.clone(), birchpad_menu_bar::route_input)
             .when_some(
                 self.menu_bar
                     .clone()
                     .filter(|_| !self.modes.text_only() && menu_bar_shown),
                 |this, menu_bar| {
-                    this.child(
-                        div()
-                            .flex_none()
-                            .h(px(30.))
-                            .px_1()
-                            .when(workbench, |bar| bar.px_2())
-                            .when(!workbench, |bar| bar.border_b_1())
-                            .border_color(crate::theme::paint(crate::theme::ui().border))
-                            .child(menu_bar),
-                    )
+                    let sharp = crate::theme::current()
+                        .name
+                        .eq_ignore_ascii_case(birchpad_theme::NOTEPADPP);
+                    if sharp {
+                        let icon_btn = |id: &'static str, glyph: &'static str, cmd_id: &'static str, tooltip: &'static str, size_px: f32, pad_bottom: f32, cx: &mut Context<Self>| {
+                            div()
+                                .id(id)
+                                .h_full()
+                                .w(px(24.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .pb(px(pad_bottom))
+                                .text_size(px(size_px))
+                                .font_weight(gpui_kit::FontWeight::MEDIUM)
+                                .text_color(crate::theme::paint(crate::theme::ui().text))
+                                .hover(|s| s.bg(crate::theme::paint(crate::theme::ui().hovered)))
+                                .cursor_pointer()
+                                .tooltip(move |window, cx| {
+                                    gpui_kit::component::tooltip::Tooltip::new(tooltip)
+                                        .build(window, cx)
+                                })
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.run(&birchpad_commands::Invocation::new(cmd_id), window, cx);
+                                }))
+                                .child(glyph)
+                        };
+                        let btn_new = icon_btn("menu-btn-new", "+", "file.new", "New", 15., 2., cx);
+                        let btn_close = icon_btn("menu-btn-close", "×", "file.close", "Close", 15., 2., cx);
+                        let list_open = self.tab_list_open;
+                        let dropdown = list_open.then(|| {
+                            let active = self.active_view(cx);
+                            let views = self.all_views(cx);
+                            let rows = views.into_iter().enumerate().map(|(index, view)| {
+                                let name = view.read(cx).buffer.read(cx).display_name();
+                                let is_active = active.as_ref() == Some(&view);
+                                let target = view.clone();
+                                div()
+                                    .id(("tab-list-item", index))
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .h(px(20.))
+                                    .px_2()
+                                    .gap_2()
+                                    .text_xs()
+                                    .whitespace_nowrap()
+                                    .cursor_pointer()
+                                    .text_color(gpui_kit::rgb(0xe0e0e0))
+                                    .hover(|s| s.bg(gpui_kit::rgb(0x3e4c58)))
+                                    .child(
+                                        div()
+                                            .w(px(12.))
+                                            .flex_none()
+                                            .child(if is_active { "✓" } else { "" }),
+                                    )
+                                    .child(name)
+                                    .on_mouse_down(gpui_kit::MouseButton::Left, |_, window, cx| {
+                                        window.prevent_default();
+                                        cx.stop_propagation();
+                                    })
+                                    .on_mouse_up(
+                                        gpui_kit::MouseButton::Left,
+                                        cx.listener(move |this, _, window, cx| {
+                                            this.tab_list_open = false;
+                                            this.activate_view(&target, window, cx);
+                                            cx.notify();
+                                        }),
+                                    )
+                            });
+                            gpui_kit::deferred(
+                                gpui_kit::anchored()
+                                    .anchor(gpui_kit::Anchor::TopRight)
+                                    .snap_to_window_with_margin(px(4.))
+                                    .child(
+                                        div()
+                                            .id("tab-list-popup")
+                                            .occlude()
+                                            .flex()
+                                            .flex_col()
+                                            .min_w(px(220.))
+                                            .max_h(px(520.))
+                                            .overflow_y_scroll()
+                                            .py_1()
+                                            .bg(gpui_kit::rgb(0x202020))
+                                            .border_1()
+                                            .border_color(gpui_kit::rgb(0x646464))
+                                            .shadow_md()
+                                            .children(rows),
+                                    ),
+                            )
+                            .with_priority(10)
+                        });
+                        let btn_list = div()
+                            .relative()
+                            .h_full()
+                            .child(
+                                div()
+                                    .id("menu-btn-list")
+                                    .h_full()
+                                    .w(px(24.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .pb(px(1.))
+                                    .text_size(px(11.))
+                                    .text_color(crate::theme::paint(crate::theme::ui().text))
+                                    .when(list_open, |el| el.bg(gpui_kit::rgb(0x454545)))
+                                    .hover(|s| s.bg(crate::theme::paint(crate::theme::ui().hovered)))
+                                    .cursor_pointer()
+                                    .tooltip(|window, cx| {
+                                        gpui_kit::component::tooltip::Tooltip::new(
+                                            "Open tabs",
+                                        )
+                                        .build(window, cx)
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.tab_list_open = !this.tab_list_open;
+                                        cx.notify();
+                                    }))
+                                    .child("▼"),
+                            )
+                            .children(dropdown);
+                        let overlay = list_open.then(|| {
+                            let viewport = window.viewport_size();
+                            gpui_kit::deferred(
+                                gpui_kit::anchored()
+                                    .position_mode(gpui_kit::AnchoredPositionMode::Window)
+                                    .position(gpui_kit::point(px(0.), px(22.)))
+                                    .child(
+                                        div()
+                                            .id("tab-list-overlay")
+                                            .occlude()
+                                            .w(viewport.width)
+                                            .h((viewport.height - px(22.)).max(px(0.)))
+                                            .on_mouse_down(
+                                                gpui_kit::MouseButton::Left,
+                                                cx.listener(|this, _, _, cx| {
+                                                    this.tab_list_open = false;
+                                                    cx.notify();
+                                                }),
+                                            ),
+                                    ),
+                            )
+                            .with_priority(9)
+                        });
+                        this.child(
+                            div()
+                                .flex_none()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .h(px(22.))
+                                .px(px(0.))
+                                .border_b_1()
+                                .border_color(crate::theme::paint(crate::theme::ui().border))
+                                .bg(crate::theme::paint(crate::theme::ui().background))
+                                .child(div().flex_1().h_full().min_w(px(0.)).child(menu_bar))
+                                .child(btn_new)
+                                .child(btn_list)
+                                .child(btn_close)
+                                .children(overlay),
+                        )
+                    } else {
+                        this.child(
+                            div()
+                                .flex_none()
+                                .h(px(30.))
+                                .px_1()
+                                .when(workbench, |bar| bar.px_2())
+                                .when(!workbench, |bar| bar.border_b_1())
+                                .border_color(crate::theme::paint(crate::theme::ui().border))
+                                .child(menu_bar),
+                        )
+                    }
                 },
             )
             .when(!self.modes.text_only(), |this| {

@@ -485,6 +485,11 @@ impl EditorView {
         self.buffer.read(cx).doc().text()
     }
 
+    /// Whether a mouse drag (selection or scrollbar thumb) is currently active.
+    pub fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     pub fn run_command(
         &mut self,
         action: &RunCommand,

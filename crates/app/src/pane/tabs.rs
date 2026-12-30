@@ -227,8 +227,13 @@ impl Pane {
             None
         };
         let workbench = crate::workbench::enabled(cx);
+        let sharp = crate::theme::current()
+            .name
+            .eq_ignore_ascii_case(birchpad_theme::NOTEPADPP);
         let background = match marks.color.and_then(tab_color) {
             Some(color) => paint(color),
+            None if sharp && active => paint(crate::theme::current().editor.background),
+            None if sharp => paint(ui().background),
             None if active || !options.inactive_color => paint(ui().background),
             None => paint(ui().surface),
         };
@@ -251,9 +256,16 @@ impl Pane {
             .gap_1()
             .pl_2()
             .pr_1()
-            .h(px(if options.reduce { 24. } else { 30. }))
-            .when(options.reduce, |tab| tab.text_xs())
-            .when(!options.reduce, |tab| tab.text_sm())
+            .h(px(if sharp {
+                23.
+            } else if options.reduce {
+                24.
+            } else {
+                30.
+            }))
+            .when(sharp, |tab| tab.pb(px(1.)))
+            .when(sharp || options.reduce, |tab| tab.text_xs())
+            .when(!sharp && !options.reduce, |tab| tab.text_sm())
             .bg(background)
             .text_color(paint(if active { ui().text } else { ui().muted }))
             .border_color(paint(ui().border))
@@ -266,12 +278,17 @@ impl Pane {
                 });
                 if options.vertical {
                     tab.w_full().border_b_1().border_r_2().border_color(line)
-                } else if workbench {
+                } else if workbench && !sharp {
                     tab.max_w(px(240.))
                         .rounded_t(px(5.))
                         .when(active && options.active_bar, |tab| {
                             tab.border_b_2().border_color(line)
                         })
+                } else if sharp {
+                    tab.max_w(px(240.))
+                        .border_r_1()
+                        .border_t(px(3.))
+                        .border_color(line)
                 } else {
                     tab.max_w(px(240.))
                         .border_r_1()
@@ -299,13 +316,29 @@ impl Pane {
                     cx.emit(PaneEvent::CloseRequested(middle_item.clone()));
                 }),
             )
-            .when(options.peeker && !active && peek_on_map, |tab| {
+            .when(sharp, |tab| {
+                let tooltip_item = item.downgrade();
+                tab.tooltip(move |window, cx| {
+                    let text = tooltip_item
+                        .upgrade()
+                        .map(|item| {
+                            let buffer = item.read(cx).buffer.read(cx);
+                            buffer
+                                .path()
+                                .map(|path| path.display().to_string())
+                                .unwrap_or_else(|| buffer.display_name())
+                        })
+                        .unwrap_or_default();
+                    gpui_kit::component::tooltip::Tooltip::new(text).build(window, cx)
+                })
+            })
+            .when(!sharp && options.peeker && !active && peek_on_map, |tab| {
                 let peeked = item.clone();
                 tab.on_hover(cx.listener(move |_, hovered: &bool, _, cx| {
                     cx.emit(PaneEvent::Peek(hovered.then(|| peeked.clone())));
                 }))
             })
-            .when(options.peeker && !active && !peek_on_map, |tab| {
+            .when(!sharp && options.peeker && !active && !peek_on_map, |tab| {
                 tab.tooltip(move |_, cx| {
                     let lines = peek_item
                         .upgrade()
@@ -375,13 +408,23 @@ impl Pane {
                         });
                     }))
             });
+        let sharp_bar = crate::theme::current()
+            .name
+            .eq_ignore_ascii_case(birchpad_theme::NOTEPADPP);
         let bar = div()
             .id("tabs")
             .debug_selector(move || format!("pane-{pane}-tab-bar"))
             .flex()
             .flex_none()
-            .bg(paint(ui().surface))
+            .bg(paint(if sharp_bar {
+                ui().background
+            } else {
+                ui().surface
+            }))
             .border_color(paint(ui().border))
+            .when(sharp_bar && !options.vertical && !options.multi_line, |bar| {
+                bar.h(px(23.)).items_center()
+            })
             .when(crate::workbench::enabled(cx) && !options.vertical, |bar| {
                 bar.gap(px(3.)).pt(px(3.)).px(px(4.))
             });

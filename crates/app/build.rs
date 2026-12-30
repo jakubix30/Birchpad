@@ -72,10 +72,15 @@ fn windows_resources(version: &str) {
     let manifest_dir =
         PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it"));
     let icon = manifest_dir
+        .join("../../packaging/icons/notepadpp.ico")
+        .canonicalize()
+        .expect("packaging/icons/notepadpp.ico exists");
+    let birch_icon = manifest_dir
         .join("../../packaging/icons/birchpad.ico")
         .canonicalize()
         .expect("packaging/icons/birchpad.ico exists");
     println!("cargo::rerun-if-changed={}", icon.display());
+    println!("cargo::rerun-if-changed={}", birch_icon.display());
     // Windows versions are four numbers: 0.2.0-nightly.20261006.3 is 0.2.0.0.
     let numbers: Vec<u16> = version
         .split(['-', '+'])
@@ -88,8 +93,11 @@ fn windows_resources(version: &str) {
     // rc.exe takes forward slashes, and has no use for the `\\?\` prefix.
     let icon = icon.display().to_string().replace('\\', "/");
     let icon = icon.trim_start_matches("//?/");
+    let birch_icon = birch_icon.display().to_string().replace('\\', "/");
+    let birch_icon = birch_icon.trim_start_matches("//?/");
     let rc = format!(
         r#"1 ICON "{icon}"
+2 ICON "{birch_icon}"
 
 1 VERSIONINFO
 FILEVERSION {major},{minor},{patch},0

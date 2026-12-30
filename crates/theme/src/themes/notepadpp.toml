@@ -1,0 +1,110 @@
+# Notepad++ Dark Mode Default (Zenburn) palette, matched 1:1 from DarkModeDefault.xml and config.xml.
+# Layered over Birchpad's built-in Dark theme.
+dark = true
+
+[font]
+family = "Consolas"
+size = 13.3
+
+[editor]
+text = "#dcdccc"
+background = "#3f3f3f"
+selection = "#585858"
+selection-text = "#dcdccc"
+caret = "#8faf9f"
+current-line = "#101010"
+gutter-background = "#0c0c0c"
+gutter-text = "#8a8a8a"
+gutter-border = "#2c2c2c"
+bookmark = "#3794ff"
+change-modified = "#ff8000"
+change-saved = "#00a000"
+fold-mark = "#707070"
+fold-line = "#404040"
+fold-underline = "#707070"
+whitespace = "#5f5f5f"
+eol-box = "#3a3a3a"
+eol-text = "#808080"
+indent-guide = "#4f5f5f"
+edge = "#4f5f5f"
+brace-match = "#f0f9f9"
+brace-bad = "#f09f9f"
+smart-highlight = "#358a3560"
+find-mark = "#ff008055"
+incremental-highlight = "#c3bf9f55"
+mark-1 = "#88b09055"
+mark-2 = "#f8f89355"
+mark-3 = "#f18c9655"
+mark-4 = "#40804055"
+mark-5 = "#968cf155"
+scrollbar-thumb = "#5a5a5a"
+
+[ui]
+# Notepad++ DarkMode default tone (colorTone="0") + customColor* from config.xml
+background = "#202020"
+surface = "#2c2c2c"
+border = "#646464"
+text = "#e0e0e0"
+muted = "#c0c0c0"
+faint = "#808080"
+selected = "#454545"
+hovered = "#383838"
+accent = "#80d4b2"
+error = "#b00000"
+error-background = "#4a1c1c"
+modified = "#ff8000"
+directory = "#dfc47d"
+heading = "#383838"
+line-number = "#8a8a8a"
+match-background = "#585858"
+# Notepad++ Tab color dark mode 1..5
+tab-color-1 = "#807848"
+tab-color-2 = "#568048"
+tab-color-3 = "#507094"
+tab-color-4 = "#804849"
+tab-color-5 = "#754880"
+
+[syntax]
+# Zenburn syntax colors from Notepad++ DarkModeDefault.xml
+attribute = { color = "#93e0e3", italic = true }
+boolean = { color = "#dfc47d", bold = true }
+character = "#dca3a3"
+comment = { color = "#7f9f7f", italic = true }
+constant = "#8cd0d3"
+"constant.builtin" = { color = "#dfc47d", bold = true }
+constructor = "#cedf99"
+"diff.delta" = "#8cd0d3"
+"diff.minus" = "#cc9393"
+"diff.plus" = "#7f9f7f"
+error = "#ebd6eb"
+escape = "#dca3a3"
+function = "#cedf99"
+"function.macro" = "#ffcfaf"
+keyword = { color = "#dfc47d", bold = true }
+"keyword.directive" = "#ffcfaf"
+label = "#cedf99"
+"markup.heading" = { color = "#dfc47d", bold = true }
+"markup.italic" = { italic = true }
+"markup.link" = "#a3dca3"
+"markup.list" = "#9f9d6d"
+"markup.quote" = { color = "#7f9f7f", italic = true }
+"markup.raw" = "#cc9393"
+"markup.strong" = { bold = true }
+module = "#dcdccc"
+number = "#8cd0d3"
+operator = { color = "#9f9d6d", bold = true }
+property = "#e3ceab"
+string = "#cc9393"
+"string.escape" = "#dca3a3"
+"string.regexp" = "#c89191"
+"string.special.key" = "#e3ceab"
+tag = "#dfc47d"
+"tag.attribute" = "#93e0e3"
+type = { color = "#cedf99", bold = true }
+"variable.builtin" = "#dcdccc"
+
+[language.python]
+"type" = "#dcdccc"
+"function" = "#cedf99"
+"attribute" = { color = "#93e0e3", italic = true }
+"string.doc" = "#7f9f7f"
