@@ -45,6 +45,7 @@ pub mod finder;
 pub mod git;
 pub mod help;
 pub mod hex_view;
+pub mod hub;
 pub mod i18n;
 pub mod incremental;
 pub mod json_xml;
@@ -214,8 +215,18 @@ pub fn run() {
             .new_instance(command_line.open_session);
     let server = match (&paths.user_data, own_instance) {
         (Some(data), false) => {
-            match birchpad_cli::start(&Address::for_installation(data), &command_line) {
-                Instance::Secondary => return,
+            let address = Address::for_installation(data);
+            match birchpad_cli::start(&address, &command_line) {
+                Instance::Secondary => {
+                    // A forced-new LaunchServices process sends its documents in an Apple
+                    // event, even though the initial argv handoff was acknowledged.
+                    // Ordinary CLI file launches still exit immediately.
+                    #[cfg(target_os = "macos")]
+                    if command_line.files.is_empty() {
+                        forward_secondary_file_events(address);
+                    }
+                    return;
+                }
                 Instance::Primary(server) => Some(server),
                 Instance::Standalone(error) => {
                     eprintln!("birchpad: running without single-instance support: {error}");
@@ -226,7 +237,20 @@ pub fn run() {
         _ => None,
     };
 
-    gpui_kit::application()
+    let application = gpui_kit::application();
+    let (open_sender, open_requests) = futures::channel::mpsc::unbounded::<CommandLine>();
+    // LaunchServices sends file-open events rather than argv. Register before run(), since
+    // even the first event can arrive before the asynchronously opened Workspace exists.
+    #[cfg(target_os = "macos")]
+    {
+        let sender = open_sender.clone();
+        application.on_open_urls(move |urls| {
+            if let Some(request) = CommandLine::from_file_urls(&urls) {
+                let _ = sender.unbounded_send(request);
+            }
+        });
+    }
+    application
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
@@ -291,7 +315,9 @@ pub fn run() {
                 .expect("main window options have bounds");
             let startup_command_line = command_line.clone();
             #[cfg(windows)]
-            let admin_handoff = admin_session.as_ref().map(|session| session.handoff.clone());
+            let admin_handoff = admin_session
+                .as_ref()
+                .map(|session| session.handoff.clone());
             let opened = gpui_kit::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| {
                     let mut workspace = Workspace::new(window, cx);
@@ -349,35 +375,37 @@ pub fn run() {
                         .sum::<usize>();
                     let child = workspace.clone();
                     cx.spawn(async move |cx| {
-                        let poll = std::time::Duration::from_millis(50);
-                        // Do not release the original if a file failed to load into the new editor.
-                        for _ in 0..500 {
-                            let ready = cx.update(|cx| {
-                                let views = child.read(cx).all_views(cx);
-                                let loading = views.iter().any(|view| {
-                                    view.read(cx).buffer.read(cx).read_only()
-                                        == Some(crate::buffer::ReadOnly::Loading)
-                                });
-                                (!loading).then_some(expected == 0 || views.len() == expected)
+                    let poll = std::time::Duration::from_millis(50);
+                    // Do not release the original if a file failed to load into the new editor.
+                    for _ in 0..500 {
+                        let ready = cx.update(|cx| {
+                            let views = child.read(cx).all_views(cx);
+                            let loading = views.iter().any(|view| {
+                                view.read(cx).buffer.read(cx).read_only()
+                                    == Some(crate::buffer::ReadOnly::Loading)
                             });
-                            if let Some(ready) = ready {
-                                if ready && let Err(error) = session.acknowledge() {
-                                    eprintln!(
-                                        "birchpad: could not acknowledge administrator session: {error}"
-                                    );
-                                }
-                                return;
+                            (!loading).then_some(expected == 0 || views.len() == expected)
+                        });
+                        if let Some(ready) = ready {
+                            if ready && let Err(error) = session.acknowledge() {
+                                eprintln!(
+                                    "birchpad: could not acknowledge administrator session: {error}"
+                                );
                             }
-                            cx.background_executor().timer(poll).await;
+                            return;
                         }
-                    })
-                    .detach();
+                        cx.background_executor().timer(poll).await;
+                    }
+                })
+                .detach();
                 }
                 // Quitting from the macOS Dock, logging out: no chance to ask, but the session (with
                 // backups, the unsaved changes too) is saved.
                 let quitting = workspace.downgrade();
                 cx.on_app_quit(move |cx| {
-                    if let Ok(Err(error))=quitting.update(cx, |workspace,cx| workspace.save_session_for_quit(cx)){
+                    if let Ok(Err(error)) =
+                        quitting.update(cx, |workspace, cx| workspace.save_session_for_quit(cx))
+                    {
                         eprintln!("session: {error:#}");
                     }
                     // Language servers are processes of their own: they stop with Birchpad.
@@ -388,14 +416,12 @@ pub fn run() {
                 if !admin_editor {
                     updates::start_background_checks(window, workspace.downgrade(), cx);
                     announcements::start(window, cx);
-                    window
-                        .update(cx, |_, window, cx| default_app::offer(window, cx))
-                        .ok();
                 }
                 window
                     .update(cx, |_, window, cx| {
                         if command_line.always_on_top {
-                            let invocation = birchpad_commands::Invocation::new("view.always-on-top");
+                            let invocation =
+                                birchpad_commands::Invocation::new("view.always-on-top");
                             workspace
                                 .update(cx, |workspace, cx| workspace.run(&invocation, window, cx));
                         }
@@ -419,6 +445,13 @@ pub fn run() {
                         }
                     })
                     .ok();
+                if !admin_editor && !command_line.quick_print {
+                    window
+                        .update(cx, |_, window, cx| {
+                            hub::startup(workspace.downgrade(), window, cx)
+                        })
+                        .ok();
+                }
                 if command_line.quick_print {
                     let printing = workspace.update(cx, |workspace, _| {
                         std::mem::take(&mut workspace.quick_prints)
@@ -431,13 +464,18 @@ pub fn run() {
                     })
                     .detach();
                 }
+                // Both early and later macOS events use the same request path as IPC.
+                // Start consuming only now, after session restoration and window setup.
+                if let Some(server) = server {
+                    server.serve(move |request| {
+                        let _ = open_sender.unbounded_send(request);
+                    });
+                }
                 #[cfg(feature = "e2e")]
                 if !admin_editor {
                     e2e::run_script(window, workspace.clone(), cx);
                 }
-                if let Some(server) = server {
-                    serve_later_launches(server, window, workspace, cx);
-                }
+                serve_open_requests(open_requests, window, workspace, cx);
                 cx.activate(true);
             };
             cx.spawn(async move |cx| {
@@ -448,17 +486,55 @@ pub fn run() {
         });
 }
 
-/// Opens what later launches send, in this window, and brings it to the front.
-fn serve_later_launches(
-    server: birchpad_cli::Server,
+/// A secondary macOS launch has no workspace of its own. Run the native event loop long
+/// enough to receive the initial document-open events, forwarding each batch to the primary.
+#[cfg(target_os = "macos")]
+fn forward_secondary_file_events(address: Address) {
+    use futures::future::{Either, select};
+    use std::time::{Duration, Instant};
+
+    let application = gpui_kit::application();
+    let (sender, mut requests) = futures::channel::mpsc::unbounded::<CommandLine>();
+    application.on_open_urls(move |urls| {
+        if let Some(request) = CommandLine::from_file_urls(&urls) {
+            let _ = sender.unbounded_send(request);
+        }
+    });
+    application.run(move |cx: &mut App| {
+        cx.spawn(async move |cx| {
+            // LaunchServices may deliver the event just before or just after didFinishLaunching.
+            // A bounded grace period also lets a document-free secondary launch exit.
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let delay = cx
+                    .background_executor()
+                    .timer(deadline.saturating_duration_since(Instant::now()));
+                futures::pin_mut!(delay);
+                let Either::Left((Some(request), _)) = select(requests.next(), delay).await else {
+                    break;
+                };
+                let address = address.clone();
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { birchpad_cli::hand_off(&address, &request) })
+                    .await;
+                if let Err(error) = result {
+                    eprintln!("birchpad: cannot forward macOS file-open event: {error}");
+                }
+            }
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
+    });
+}
+
+/// Opens queued file events and later launches in this window and brings it to the front.
+pub fn serve_open_requests(
+    mut requests: futures::channel::mpsc::UnboundedReceiver<CommandLine>,
     window: AnyWindowHandle,
     workspace: Entity<Workspace>,
     cx: &mut App,
 ) {
-    let (sender, mut requests) = futures::channel::mpsc::unbounded::<CommandLine>();
-    server.serve(move |request| {
-        let _ = sender.unbounded_send(request);
-    });
     cx.spawn(async move |cx| {
         while let Some(request) = requests.next().await {
             let opened = cx.update_window(window, |_, window, cx| {
@@ -468,6 +544,18 @@ fn serve_later_launches(
                         print.detach();
                     }
                 });
+                #[cfg(windows)]
+                {
+                    // Even GPUI activation can unminimize a window for a background request.
+                    if request.minimized || request.quick_print {
+                        return;
+                    }
+                    if !request.files.is_empty()
+                        && let Err(error) = tray::restore(window)
+                    {
+                        eprintln!("tray: {error:#}");
+                    }
+                }
                 window.activate_window();
             });
             if opened.is_err() {

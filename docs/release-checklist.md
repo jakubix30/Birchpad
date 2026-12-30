@@ -41,8 +41,25 @@ desktops are welcome but not required.
       offers the download page.
 - [ ] Linux: the binary starts from the ZIP on X11 and on Wayland; with the desktop file
       installed, the launcher shows the icon
+- [ ] On macOS, double-click a text file or use Finder > Open With with Birchpad fully quit,
+      then open a second file while it runs; both become tabs, with session restore on and off.
 - [ ] Opening a file from Explorer, Finder or the file manager while Birchpad runs opens it in
       the running window
+
+## Optional Birch Hub ([ADR 0091](adr/0091-optional-birch-hub.md))
+
+- [ ] Keep each target disabled until its Hub release files and delivery path are verified.
+      Check Windows x64 per-user Setup against the signed Registry catalog and verify the
+      Russian and English download pages for macOS and Linux. Disabling a build flag
+      takes a new build. Withdraw a bad installer with a newer signed catalog.
+- [ ] On fresh and upgraded profiles check the first visible start, after the default editor
+      question. Keep editing, decline, restart and verify no second offer or change to updates.
+      Check tray restore, two instances, portable, MSI, elevated mode and disabled online features.
+- [ ] Verify that the offer fetches neither the catalog nor Setup before consent.
+      With installation statistics enabled, displaying the offer can send a `shown` event.
+      Disable statistics and verify that the editor sends no offer events.
+- [ ] Test cancellation, retry, rejection of expired or modified files, the separate
+      launch confirmation and opening an installed Hub from Help.
 
 ## Updates
 
@@ -148,3 +165,8 @@ desktops are welcome but not required.
 - [ ] Windows and macOS: with Preferences > MISC > Minimize to system tray, minimizing the window
       takes it off the taskbar (out of the Dock) to an icon in the notification area (the menu
       bar), and a click on the icon brings it back; `-systemtray` starts it there
+- [ ] On Windows, minimize to the tray and double-click a text file in Explorer. The same
+      window comes to the front with the file selected and the tray icon disappears.
+      With Close to tray enabled, maximize the window before closing it with ×. Use
+      Open with > Birchpad on an already open file. The window must return maximized
+      with that file selected and the tray icon gone.

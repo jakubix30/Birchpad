@@ -1,11 +1,11 @@
 # Birchpad — Notepad++ Classic Fork
 
-[English](README.md) · **Polski** · [Upstream: kalstein00/Birchpad](https://github.com/kalstein00/Birchpad)
+[English](README.md) · **Polski** · [Upstream: SecurityTrip/Birchpad](https://github.com/SecurityTrip/Birchpad) · [kalstein00/Birchpad](https://github.com/kalstein00/Birchpad)
 
-> **Wersja forka:** `1.0.0-a` (baza upstream: `main` / `0.9.6`)  
+> **Wersja forka:** `1.0.0-a` (połączony z `SecurityTrip/Birchpad` **`v1.0.0`** + poprawki logów i `Find All` z `kalstein00/Birchpad`)  
 > Schemat wersji forka: `<wersja>-a`, `<wersja>-b`, `<wersja>-c`… aby zachować pełną spójność z bazowym `main` autora.
 
-Fork edytora [Birchpad](https://github.com/kalstein00/Birchpad) nastawiony na **1:1 wygląd klasycznego Notepad++ Dark Mode Default (Zenburn)** — z ostrymi krawędziami, ikonami Fluent, kompaktowym interfejsem i dokowaniem/odłączaniem paneli.
+Fork edytora [Birchpad](https://github.com/SecurityTrip/Birchpad) nastawiony na **1:1 wygląd klasycznego Notepad++ Dark Mode Default (Zenburn)** — z ostrymi krawędziami, ikonami Fluent, kompaktowym interfejsem i dokowaniem/odłączaniem paneli. Zawiera też ulepszenia obsługi dużych logów oraz strumieniowego `Find All` z forka `kalstein00/Birchpad`.
 
 ![Birchpad Notepad++ Dark Theme](docs/screenshots/notepadpp-theme.png)
 

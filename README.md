@@ -1,11 +1,11 @@
 # Birchpad — Notepad++ Classic Fork
 
-**English** · [Polski](README.pl.md) · [Upstream: kalstein00/Birchpad](https://github.com/kalstein00/Birchpad)
+**English** · [Polski](README.pl.md) · [Upstream: SecurityTrip/Birchpad](https://github.com/SecurityTrip/Birchpad) · [kalstein00/Birchpad](https://github.com/kalstein00/Birchpad)
 
-> **Fork version:** `1.0.0-a` (based on upstream `main` / `0.9.6`)  
+> **Fork version:** `1.0.0-a` (merged with `SecurityTrip/Birchpad` **`v1.0.0`** + `kalstein00/Birchpad` log & Find All improvements)  
 > Fork versioning uses letter suffixes (`<version>-a`, `<version>-b`, `<version>-c`, …) to stay cleanly aligned with upstream `main` releases.
 
-A fork of [Birchpad](https://github.com/kalstein00/Birchpad) tailored for a **1:1 classic Notepad++ Dark Mode Default (Zenburn)** experience — sharp corners, Notepad++ Fluent toolbar icons, compact menus & tabs, resizable multi-column Document List, and draggable/floating side panels.
+A fork of [Birchpad](https://github.com/SecurityTrip/Birchpad) tailored for a **1:1 classic Notepad++ Dark Mode Default (Zenburn)** experience — sharp corners, Notepad++ Fluent toolbar icons, compact menus & tabs, resizable multi-column Document List, and draggable/floating side panels. Includes the large log-tab & background Find All improvements from `kalstein00/Birchpad`.
 
 ![Birchpad Notepad++ Dark Theme](docs/screenshots/notepadpp-theme.png)
 
@@ -42,24 +42,23 @@ English · [Русский](README.ru.md)
 
 A fast, extensible, cross-platform text editor in the spirit of Notepad++, written in Rust.
 
-> **Version 0.9.6.** A Notepad++-like editor: tabs and split views, encodings, syntax
+> **Version 1.0.0.** A Notepad++-like editor: tabs and split views, encodings, syntax
 > highlighting for 50 languages with folding, multi-cursor and column editing, bookmarks,
 > sessions that keep unsaved work, Find in Files, macros, themes, an interface in English,
-> German, Spanish, French and Russian, plugins as WebAssembly components and scripts in Rhai, with Compare, JSON and XML
+> German, Spanish, French, Russian and Korean, plugins as WebAssembly components and scripts in Rhai, with Compare, JSON and XML
 > tools, a hex view, Markdown and PlantUML previews and spell checking built in, and, for code,
 > language servers, Git's changes in the margin and a terminal. Full parity
 > with Notepad++ comes next. Expect rough edges. See the [roadmap](docs/ROADMAP.md) and the
 > [changelog](CHANGELOG.md).
 
-## What is new in 0.9.6
+## What is new in 1.0.0
 
-- Find All in the current document streams matches, Stop keeps partial results, and the results
-  panel offers scrolling, multi-selection, copying and removal of individual searches.
-- Oversized logs open in protected tabs with on-demand reading, background line indexing and
-  source-aware search and navigation (see **Large and remote files** below).
-- Spell checking honors legacy Hunspell encodings, offers context-menu suggestions and more
-  downloadable dictionaries. Preferences > Terminal has its own font family and size.
-- Save, session recovery and extension-update safeguards preserve user work and existing installations.
+- Open an installed [Birch Hub](https://github.com/SecurityTrip/birch-hub/releases/tag/v0.1.0)
+  from **Help → Birch Hub**.
+- On Windows x64, Birchpad can offer to install Hub once per profile.
+  Keep editing or choose **Keep only Birchpad**. The editor still updates independently.
+- You can turn off reporting for the Hub offer in
+  [installation statistics settings](PRIVACY.md).
 
 ## Everyday file tools (0.9.4)
 
@@ -138,6 +137,16 @@ folder of a portable copy.
 
 Nightly builds of the next version's branch are published as
 pre-releases; set `updates.channel = "nightly"` to get them as updates.
+
+### Optional Birch Hub installation
+
+The Windows x64 per-user edition offers Hub when the editor is visible.
+Portable, MSI and elevated sessions skip the automatic offer.
+
+Choose **Install Birch Hub** to download Setup. Birchpad checks the signed
+catalog, file size and SHA-256. Choose **Run installer** to start Setup.
+On macOS and Linux, [download Hub separately](https://github.com/SecurityTrip/birch-hub/releases/latest).
+See [ADR 0091](docs/adr/0091-optional-birch-hub.md).
 
 ## Large and remote files (0.9.0)
 

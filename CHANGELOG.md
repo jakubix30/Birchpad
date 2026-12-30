@@ -6,6 +6,58 @@ version's release notes from its section here.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-29
+
+### Optional Birch Hub
+
+Birchpad 1.0.0 can open [Birch Hub](https://github.com/SecurityTrip/birch-hub/releases/tag/v0.1.0),
+a free launcher for Birch apps. You can keep using and updating Birchpad on its own.
+
+- On Windows x64, Birchpad installed for the current user offers Hub once per profile
+  when the editor window is visible. You can keep editing, close the card or
+  choose **Keep only Birchpad**. Your update settings stay the same.
+- **Install Birch Hub** downloads the installer after you choose it. Birchpad
+  checks the signed catalog, file size and SHA-256 before offering **Run installer**.
+  Running Setup requires a separate confirmation.
+- **Help → Birch Hub** opens an installed Hub. Portable, MSI and elevated sessions
+  skip the automatic offer. You can also download Hub separately for macOS and Linux.
+
+### Installation statistics
+
+Installation statistics are on by default. Birchpad reports the offer and its outcome
+using a random ID for that offer. For seven days on Windows, Hub can report opening
+the panel and launching the editor. The two apps keep separate installation IDs.
+See [privacy settings](https://github.com/SecurityTrip/Birchpad/blob/v1.0.0/PRIVACY.md)
+for how to turn reporting off in either app.
+
+## [0.9.7] - 2026-12-28
+
+### Added
+
+- Korean interface localization in Preferences > Appearance > Interface language
+  ([#128](https://github.com/SecurityTrip/Birchpad/pull/128)).
+
+- The notification center shows Korean translations in new and saved notices
+  when the interface is in Korean. Notices without a Korean translation use English.
+
+### Security
+
+- Fix [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html)
+  on Linux. A D-Bus message with an unknown header field could stop Birchpad from
+  receiving messages. Accessibility, desktop portals and system notifications now
+  share zbus 6.9.0 through GPUI Fast, NexAccess, ashpd and notify-rust.
+
+### Fixed
+
+- Keep receiving notifications when the publisher adds translations for languages
+  the interface does not yet support.
+- Wait for the file to load before starting the PlantUML preview so the first
+  drawing uses the document's includes and reports errors on the correct lines.
+- Open files from Finder and Open With on macOS, including when Birchpad has not yet started
+  ([#127](https://github.com/SecurityTrip/Birchpad/issues/127)).
+- Restore Birchpad from the Windows system tray when opening a file from File Explorer
+  ([#131](https://github.com/SecurityTrip/Birchpad/issues/131)).
+
 ## [0.9.6] - 2026-12-26
 
 ### Added
@@ -1306,7 +1358,9 @@ The first release: a Notepad++-like editor for Windows, Linux and macOS.
   entirely (`updates.mode = "off"`).
 - Nightly builds of `main` on the nightly channel.
 
-[Unreleased]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.6...HEAD
+[Unreleased]: https://github.com/SecurityTrip/Birchpad/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.7...v1.0.0
+[0.9.7]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.3...v0.9.4
